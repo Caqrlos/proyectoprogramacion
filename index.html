@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sello 430 · Visor 3D</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;1,9..144,300;1,9..144,400&family=IBM+Plex+Mono:wght@300;400;500&display=swap');
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: #15110d;
+    color: #e9dcc4;
+    font-family: 'IBM Plex Mono', monospace;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .viewport {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    background:
+      radial-gradient(ellipse 80% 60% at 50% 45%, #2e2418 0%, #1a1410 55%, #0e0a07 100%);
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+  canvas:active { cursor: grabbing; }
+
+  /* Subtle grain overlay */
+  .viewport::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.04;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence baseFrequency='0.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+    mix-blend-mode: overlay;
+  }
+
+  .overlay { position: absolute; pointer-events: none; z-index: 2; }
+
+  .title-block { top: 28px; left: 32px; }
+  .pre-label {
+    font-size: 10px;
+    letter-spacing: 0.28em;
+    color: #8a7d6a;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    font-weight: 400;
+  }
+  .title {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 300;
+    font-size: clamp(40px, 7vw, 76px);
+    letter-spacing: -0.025em;
+    color: #f4e8d0;
+    line-height: 0.85;
+  }
+  .title .num {
+    font-style: normal;
+    font-weight: 500;
+    color: #d4ad7a;
+  }
+
+  .specs { top: 32px; right: 32px; text-align: right; }
+  .spec-row { margin-bottom: 14px; }
+  .spec-label {
+    font-size: 9px;
+    letter-spacing: 0.22em;
+    color: #6b5d4d;
+    text-transform: uppercase;
+    margin-bottom: 2px;
+  }
+  .spec-value {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    color: #e9dcc4;
+    font-weight: 300;
+  }
+
+  .legend {
+    position: absolute;
+    bottom: 100px;
+    right: 32px;
+    pointer-events: none;
+    text-align: right;
+    max-width: 260px;
+    z-index: 2;
+  }
+  .legend-title {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-size: 15px;
+    color: #d4ad7a;
+    margin-bottom: 6px;
+  }
+  .legend-text {
+    font-size: 11px;
+    color: #8a7d6a;
+    line-height: 1.55;
+    letter-spacing: 0.01em;
+  }
+
+  .controls {
+    position: absolute;
+    bottom: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 6px;
+    pointer-events: auto;
+    z-index: 3;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 92vw;
+  }
+
+  .view-btn {
+    pointer-events: auto;
+    background: rgba(35, 27, 19, 0.55);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(233, 220, 196, 0.12);
+    color: #e9dcc4;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    padding: 10px 14px;
+    cursor: pointer;
+    transition: all 0.25s cubic-bezier(.2,.7,.3,1);
+    text-transform: lowercase;
+    border-radius: 1px;
+  }
+  .view-btn:hover {
+    background: rgba(70, 55, 36, 0.7);
+    border-color: rgba(212, 173, 122, 0.5);
+    color: #f4e8d0;
+  }
+  .view-btn.active {
+    background: rgba(140, 105, 60, 0.35);
+    border-color: rgba(212, 173, 122, 0.6);
+    color: #f4e8d0;
+  }
+
+  .hint {
+    position: absolute;
+    bottom: 32px;
+    left: 32px;
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    color: #5a4e40;
+    pointer-events: none;
+    z-index: 2;
+    text-transform: lowercase;
+  }
+
+  @media (max-width: 720px) {
+    .title-block { top: 18px; left: 18px; }
+    .specs { top: 18px; right: 18px; }
+    .legend { display: none; }
+    .hint { left: 18px; bottom: 80px; font-size: 9px; }
+    .controls { bottom: 18px; }
+    .view-btn { padding: 9px 11px; font-size: 9.5px; }
+  }
+</style>
+</head>
+<body>
+<div class="viewport">
+  <canvas id="three-canvas"></canvas>
+
+  <div class="overlay title-block">
+    <div class="pre-label">Sello · vista 3D</div>
+    <div class="title">Sello <span class="num">430</span></div>
+  </div>
+
+  <div class="overlay specs">
+    <div class="spec-row">
+      <div class="spec-label">Base</div>
+      <div class="spec-value">50 × 28 × 18 mm</div>
+    </div>
+    <div class="spec-row">
+      <div class="spec-label">Altura total</div>
+      <div class="spec-value">80.5 mm</div>
+    </div>
+    <div class="spec-row">
+      <div class="spec-label">Relieve</div>
+      <div class="spec-value">2 mm</div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-title">Plano de orientación</div>
+    <div class="legend-text">La cara plana en la bola del mango se alinea con el lado inferior de los dígitos — al sentirla con el pulgar sabés exactamente cómo va a salir el sello.</div>
+  </div>
+
+  <div class="controls">
+    <button class="view-btn active" data-view="perspective">perspectiva</button>
+    <button class="view-btn" data-view="flat">plano del mango</button>
+    <button class="view-btn" data-view="side">lateral</button>
+    <button class="view-btn" data-view="bottom">cara que sella</button>
+  </div>
+
+  <div class="hint">arrastrá · rueda para zoom</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const canvas = document.getElementById('three-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const scene = new THREE.Scene();
+scene.background = null;
+
+const camera = new THREE.PerspectiveCamera(32, 1, 1, 800);
+
+// ── Lights: warm key + cool fill + soft rim ──
+scene.add(new THREE.AmbientLight(0x4a3e30, 0.55));
+
+const key = new THREE.DirectionalLight(0xfff0d5, 1.6);
+key.position.set(70, 110, 80);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = -70;
+key.shadow.camera.right = 70;
+key.shadow.camera.top = 100;
+key.shadow.camera.bottom = -40;
+key.shadow.camera.near = 1;
+key.shadow.camera.far = 280;
+key.shadow.bias = -0.0005;
+key.shadow.radius = 4;
+scene.add(key);
+
+const fill = new THREE.DirectionalLight(0x8aa4d6, 0.35);
+fill.position.set(-80, 40, -50);
+scene.add(fill);
+
+const rim = new THREE.DirectionalLight(0xffd9a8, 0.5);
+rim.position.set(0, 30, -120);
+scene.add(rim);
+
+// ── Materials ──
+const wood = new THREE.MeshStandardMaterial({
+  color: 0xc99a64,
+  roughness: 0.62,
+  metalness: 0.02,
+});
+const woodDark = new THREE.MeshStandardMaterial({
+  color: 0xb07f4a,
+  roughness: 0.78,
+  metalness: 0.0,
+});
+
+// ── Profile v2 (reinforced base — must match Python STL) ──
+const profile = [
+  [13.0, 18.0],
+  [13.0, 19.0],
+  [12.7, 20.5],
+  [12.2, 22.5],
+  [11.5, 25.0],
+  [10.5, 28.0],
+  [9.5,  31.0],
+  [8.7,  34.0],
+  [8.0,  37.0],
+  [7.5,  40.0],
+  [7.2,  43.0],
+  [7.0,  46.0],
+  [7.1,  49.0],
+  [7.6,  52.0],
+  [8.8,  55.0],
+  [10.3, 58.0],
+  [11.8, 61.0],
+  [12.8, 63.5],
+  [13.0, 66.0],
+  [12.7, 69.0],
+  [11.5, 72.0],
+  [9.0,  75.0],
+  [5.5,  77.0],
+  [0.0,  78.5],
+];
+
+const stamp = new THREE.Group();
+
+// Base 50×28×18 (centered on origin, sitting on y=0)
+const BASE_W = 50, BASE_D = 28, BASE_H = 18;
+const baseGeom = new THREE.BoxGeometry(BASE_W, BASE_H, BASE_D);
+const base = new THREE.Mesh(baseGeom, wood);
+base.position.set(0, BASE_H / 2, 0);
+base.castShadow = true;
+base.receiveShadow = true;
+stamp.add(base);
+
+// Handle: revolve around Y. Add a flat on the -Z side of the ball.
+const lathePts = profile.map(([r, z]) => new THREE.Vector2(r, z));
+const handleGeom = new THREE.LatheGeometry(lathePts, 96);
+
+const FLAT_Z = -11.0;        // plane location on -Z
+const FLAT_Y_MIN = 55.0;     // only above this height (the ball region)
+const pos = handleGeom.attributes.position;
+for (let i = 0; i < pos.count; i++) {
+  const y = pos.getY(i), z = pos.getZ(i);
+  if (y >= FLAT_Y_MIN && z < FLAT_Z) pos.setZ(i, FLAT_Z);
+}
+pos.needsUpdate = true;
+handleGeom.computeVertexNormals();
+
+const handle = new THREE.Mesh(handleGeom, wood);
+handle.castShadow = true;
+handle.receiveShadow = true;
+stamp.add(handle);
+
+// Digits in relief — v6: redesigned for correct "4" and "3"
+function digitRects(d) {
+  if (d === '4') return [[0,5,2,11],[5,0,7,11],[0,5,5,7]];
+  if (d === '3') return [[0,9,7,11],[3,5,7,7],[0,0,7,2],[5,0,7,11]];
+  if (d === '0') return [[0,9,7,11],[0,0,7,2],[0,0,2,11],[5,0,7,11]];
+  return [];
+}
+const DIGIT_W = 7, GAP = 2.5, RELIEF = 3, DIGIT_H = 11;
+const TOTAL_W = 3 * DIGIT_W + 2 * GAP;
+const Y_OFFSET = -DIGIT_H / 2;
+const xStart = -TOTAL_W / 2;
+
+['4', '3', '0'].forEach((d, idx) => {
+  const dx = xStart + idx * (DIGIT_W + GAP);
+  digitRects(d).forEach(([rx0, ry0, rx1, ry1]) => {
+    const x0u = dx + rx0, x1u = dx + rx1;
+    const x0 = -x1u, x1 = -x0u;            // mirror in X
+    const z0 = Y_OFFSET + ry0, z1 = Y_OFFSET + ry1;
+    const w = x1 - x0, h = RELIEF, depth = z1 - z0;
+    const cx = (x0 + x1) / 2, cy = -RELIEF / 2, cz = (z0 + z1) / 2;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, depth), woodDark);
+    m.position.set(cx, cy, cz);
+    m.castShadow = true;
+    stamp.add(m);
+  });
+});
+
+scene.add(stamp);
+
+// Soft ground shadow
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(400, 400),
+  new THREE.ShadowMaterial({ opacity: 0.32 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -RELIEF - 0.02;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ── Camera orbit (drag + wheel) ──
+const target = new THREE.Vector3(0, 32, 0);
+let theta = -0.55, phi = 0.32, radius = 200;
+let targetTheta = theta, targetPhi = phi, targetRadius = radius;
+
+function updateCamera() {
+  // Smooth interpolation toward targets
+  theta += (targetTheta - theta) * 0.18;
+  phi += (targetPhi - phi) * 0.18;
+  radius += (targetRadius - radius) * 0.18;
+  camera.position.x = target.x + radius * Math.cos(phi) * Math.sin(theta);
+  camera.position.y = target.y + radius * Math.sin(phi);
+  camera.position.z = target.z + radius * Math.cos(phi) * Math.cos(theta);
+  camera.up.set(0, 1, 0);
+  camera.lookAt(target);
+}
+
+let dragging = false, lastX = 0, lastY = 0;
+canvas.addEventListener('pointerdown', (e) => {
+  dragging = true;
+  lastX = e.clientX; lastY = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointerup',   (e) => { dragging = false; });
+canvas.addEventListener('pointercancel', () => { dragging = false; });
+canvas.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  targetTheta -= dx * 0.0085;
+  targetPhi += dy * 0.0085;
+  targetPhi = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, targetPhi));
+});
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  targetRadius *= 1 + e.deltaY * 0.0011;
+  targetRadius = Math.max(60, Math.min(380, targetRadius));
+}, { passive: false });
+
+// View buttons
+const VIEWS = {
+  perspective: { theta: -0.55, phi: 0.32, radius: 200, target: [0, 32, 0] },
+  flat:        { theta:  Math.PI, phi: 0.18, radius: 165, target: [0, 55, 0] },
+  side:        { theta:  Math.PI / 2, phi: 0.05, radius: 180, target: [0, 35, 0] },
+  bottom:      { theta:  0, phi: -Math.PI / 2 + 0.15, radius: 130, target: [0, 0, 0] },
+};
+document.querySelectorAll('[data-view]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-view]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const v = VIEWS[btn.dataset.view];
+    targetTheta = v.theta;
+    targetPhi = v.phi;
+    targetRadius = v.radius;
+    target.set(...v.target);
+  });
+});
+
+// Resize
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+const ro = new ResizeObserver(resize);
+ro.observe(canvas);
+resize();
+
+// Animate
+function loop() {
+  updateCamera();
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
